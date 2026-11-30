@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FileText,
   Package,
   RefreshCw,
   ShoppingCart,
@@ -13,6 +14,7 @@ import {
 import { analyticsApi, organizationApi } from "../../api/services";
 import type { Almacen, PaginacionPoliticas, ReplenishmentPolicy } from "../../api/types";
 import { Badge, Empty, Table } from "../../components/UI";
+import { PlanificarOrdenCompraModal, type PlanificarOrdenItem } from "../../components/PlanificarOrdenCompraModal";
 import { downloadCSV, money } from "../../utils/format";
 import { errorMessage, PageHeader, SearchToolbar, type WorkspacePageProps } from "./shared";
 
@@ -27,6 +29,7 @@ const initialPaginacion: PaginacionPoliticas = {
 export function ReabastecimientoPage({ openForm, notify, refreshTrigger }: WorkspacePageProps) {
   const [policies, setPolicies] = useState<ReplenishmentPolicy[]>([]);
   const [warehouses, setWarehouses] = useState<Almacen[]>([]);
+  const [planificarItem, setPlanificarItem] = useState<PlanificarOrdenItem | null>(null);
 
   // Filtros y paginación server-side
   const [search, setSearch] = useState("");
@@ -411,24 +414,72 @@ export function ReabastecimientoPage({ openForm, notify, refreshTrigger }: Works
                   <Badge tone={badgeTone}>{badgeText}</Badge>
                 </td>
                 <td>
-                  {(isSinStock || isReponer) && (
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={() => openForm("movement", null, "ENTRADA_COMPRA")}
-                      title="Registrar orden de compra o entrada"
-                      style={{
-                        padding: "3px 8px",
-                        fontSize: 11,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 4,
-                      }}
-                    >
-                      <ShoppingCart size={12} />
-                      Reponer
-                    </button>
-                  )}
+                  {(isSinStock || isReponer) && (() => {
+                    const matchedWarehouse = warehouses.find((w) => w.id === policy.almacenId || w.nombre === warehouseName);
+                    const isSecondaryWarehouse = matchedWarehouse && ['PULMON', 'EXPOSICION', 'VENTA_MOSTRADOR'].includes(matchedWarehouse.tipo);
+
+                    if (isSecondaryWarehouse) {
+                      return (
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => openForm("movement", null, "TRASLADO_INTERNO")}
+                          title={`Solicitar reposición por traslado interno hacia ${warehouseName}`}
+                          style={{
+                            padding: "4px 9px",
+                            fontSize: 11,
+                            fontWeight: 600,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            backgroundColor: "#f0fdf4",
+                            color: "#166534",
+                            borderColor: "#bbf7d0",
+                            borderRadius: 6,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <Truck size={12} />
+                          Trasladar
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => {
+                          setPlanificarItem({
+                            productoId: policy.productoId || policy.product?.id || '',
+                            productoNombre: productName,
+                            productoSku: productSku,
+                            unidadMedida: policy.unidadMedidaSimbolo || 'UND',
+                            cantidadSugerida: qtySugerida > 0 ? qtySugerida : 10,
+                            costoUnitarioEstimado: policy.proveedorCostoCompra ?? policy.costoPromedio,
+                            proveedorId: policy.proveedorSugeridoId,
+                            proveedorNombre: policy.proveedorSugeridoNombre,
+                            origen: 'SISTEMA_ROP',
+                            motivo: `Reposición ROP (Punto Reorden: ${rop}, Stock actual: ${disp})`,
+                          });
+                        }}
+                        title="Planificar en la orden de compra pendiente consolidada"
+                        style={{
+                          padding: "4px 9px",
+                          fontSize: 11,
+                          fontWeight: 600,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          borderRadius: 6,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <FileText size={12} />
+                        Planificar Compra
+                      </button>
+                    );
+                  })()}
                 </td>
               </tr>
             );
@@ -578,6 +629,18 @@ export function ReabastecimientoPage({ openForm, notify, refreshTrigger }: Works
           </div>
         )}
       </section>
+
+      {/* Modal Dedicado para Planificación de Orden de Compra */}
+      {planificarItem && (
+        <PlanificarOrdenCompraModal
+          item={planificarItem}
+          onClose={() => setPlanificarItem(null)}
+          onSuccess={() => {
+            fetchPolicies();
+          }}
+          notify={notify}
+        />
+      )}
     </>
   );
 }

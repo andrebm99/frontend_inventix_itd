@@ -11,6 +11,7 @@ import { LotesPage } from "./pages/workspace/LotesPage";
 import { ProveedoresPage } from "./pages/workspace/ProveedoresPage";
 import { VentasPage } from "./pages/workspace/VentasPage";
 import { PronosticosPage } from "./pages/workspace/PronosticosPage";
+import { OrdenesCompraPage } from "./pages/workspace/OrdenesCompraPage";
 import { ClasificacionAbcPage } from "./pages/workspace/ClasificacionAbcPage";
 import { ReabastecimientoPage } from "./pages/workspace/ReabastecimientoPage";
 import { ReportesPage } from "./pages/workspace/ReportesPage";
@@ -31,6 +32,7 @@ const pages: Page[] = [
   "Proveedores",
   "Ventas",
   "Pronósticos",
+  "Órdenes de compra",
   "Clasificación ABC",
   "Reabastecimiento",
   "Reportes",
@@ -117,6 +119,7 @@ function MainApp() {
       case "Proveedores": return <ProveedoresPage {...workspaceProps} />;
       case "Ventas": return <VentasPage {...workspaceProps} />;
       case "Pronósticos": return <PronosticosPage {...workspaceProps} />;
+      case "Órdenes de compra": return <OrdenesCompraPage {...workspaceProps} />;
       case "Clasificación ABC": return <ClasificacionAbcPage {...workspaceProps} />;
       case "Reabastecimiento": return <ReabastecimientoPage {...workspaceProps} />;
       case "Reportes": return <ReportesPage {...workspaceProps} />;

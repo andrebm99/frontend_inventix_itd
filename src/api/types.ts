@@ -165,6 +165,45 @@ export interface StockAlmacen {
   producto?: { id: string; nombre: string; sku: string; precioVenta: number; costoPromedio: number };
 }
 
+export interface ExistenciaAlmacenItem {
+  filaNro: number;
+  stockId: string;
+  almacenId: string;
+  almacenNombre: string;
+  almacenTipo: string;
+  productoId: string;
+  productoNombre: string;
+  productoSku: string;
+  productoCodigoBarras?: string | null;
+  categoriaNombre: string;
+  unidadMedidaSimbolo: string;
+  costoPromedio: number;
+  precioVenta: number;
+  codigoExistencia: string;
+  cantidadActual: number;
+  cantidadReservada: number;
+  cantidadDisponible: number;
+  loteId?: string | null;
+  codigoLote?: string | null;
+  fechaFabricacion?: string | null;
+  fechaVencimiento?: string | null;
+  diasRestantes?: number | null;
+  estadoExistencia: 'DISPONIBLE' | 'POR_VENCER' | 'VENCIDO' | 'CUARENTENA' | 'SIN_STOCK';
+}
+
+export interface PaginacionExistenciasAlmacen {
+  totalRegistros: number;
+  totalPaginas: number;
+  paginaActual: number;
+  limite: number;
+  tieneMas: boolean;
+}
+
+export interface ExistenciasAlmacenResponse {
+  data: ExistenciaAlmacenItem[];
+  paginacion: PaginacionExistenciasAlmacen;
+}
+
 export interface Proveedor {
   id: string;
   nombre: string;
@@ -595,4 +634,92 @@ export interface KardexPaginadoResponse {
     tieneMas: boolean;
   };
 }
+
+export type OrdenCompraEstado = 'PENDIENTE' | 'APROBADA' | 'PROCESADA' | 'CANCELADA';
+export type DetalleOrdenOrigen = 'IA' | 'MANUAL';
+
+export interface OrdenCompraItemResumen {
+  id: string;
+  codigoOrden: string;
+  fechaPlanificacion: string;
+  estado: OrdenCompraEstado;
+  observaciones?: string | null;
+  sucursal: { id: string; nombre: string };
+  usuarioCreador: { id: string; nombre: string; correo: string };
+  createdAt: string;
+  updatedAt: string;
+  metricas: {
+    totalItems: number;
+    totalUnidades: number;
+    montoTotalEstimado: number;
+    totalProveedoresDistintos: number;
+  };
+}
+
+export interface DetalleOrdenCompraItem {
+  id: string;
+  productoId: string;
+  productoNombre: string;
+  productoSku: string;
+  productoCodigoBarras?: string | null;
+  categoriaNombre: string;
+  unidadMedida: string;
+  cantidadSugerida: number;
+  costoUnitarioEstimado: number;
+  subtotalEstimado: number;
+  origen: DetalleOrdenOrigen;
+  recomendacionIa?: {
+    id: string;
+    confianza: number;
+    motivo?: string | null;
+  } | null;
+  notas?: string | null;
+  createdAt: string;
+}
+
+export interface GrupoProveedorOrden {
+  proveedor: {
+    id: string | null;
+    razonSocial: string;
+    ruc?: string | null;
+    telefono?: string | null;
+    correo?: string | null;
+    leadTimeDias?: number | null;
+  };
+  items: DetalleOrdenCompraItem[];
+  subtotalGrupo: number;
+  totalUnidadesGrupo: number;
+}
+
+export interface OrdenCompraDetalladaResponse {
+  id: string;
+  codigoOrden: string;
+  fechaPlanificacion: string;
+  estado: OrdenCompraEstado;
+  observaciones?: string | null;
+  sucursal: { id: string; nombre: string };
+  usuarioCreador: { id: string; nombre: string; correo: string };
+  createdAt: string;
+  updatedAt: string;
+  resumen: {
+    totalItems: number;
+    totalUnidades: number;
+    montoTotalEstimado: number;
+    totalGruposProveedores: number;
+  };
+  gruposPorProveedor: GrupoProveedorOrden[];
+  itemsPlano: any[];
+}
+
+export interface OrdenesCompraPaginadasResponse {
+  data: OrdenCompraItemResumen[];
+  paginacion: {
+    totalRegistros: number;
+    totalPaginas: number;
+    paginaActual: number;
+    limite: number;
+    tieneMas: boolean;
+  };
+}
+
 

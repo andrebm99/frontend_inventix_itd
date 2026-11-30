@@ -770,6 +770,28 @@ export const organizationApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }).then(normalizeWarehouse),
+
+  getExistenciasAlmacenPaginadas: (
+    almacenId: string,
+    params?: {
+      search?: string;
+      estado?: string;
+      ordenarPor?: string;
+      page?: number;
+      limit?: number;
+    },
+  ): Promise<import('./types').ExistenciasAlmacenResponse> => {
+    const q = new URLSearchParams();
+    if (params?.search) q.append('search', params.search);
+    if (params?.estado && params.estado !== 'TODOS') q.append('estado', params.estado);
+    if (params?.ordenarPor) q.append('ordenarPor', params.ordenarPor);
+    if (params?.page) q.append('page', String(params.page));
+    if (params?.limit) q.append('limit', String(params.limit));
+
+    return apiFetch<import('./types').ExistenciasAlmacenResponse>(
+      `/almacenes/${almacenId}/existencias?${q.toString()}`,
+    );
+  },
 };
 
 export const catalogApi = {
@@ -1558,4 +1580,76 @@ export const iamApi = {
 
   getRoles: () => apiFetch<IamRole[]>('/roles'),
 };
+
+export const purchaseOrdersApi = {
+  getOrdenes: async (params?: {
+    page?: number;
+    limit?: number;
+    sucursalId?: string;
+    estado?: string;
+    fechaDesde?: string;
+    fechaHasta?: string;
+    search?: string;
+    ordenarPor?: string;
+  }): Promise<import('./types').OrdenesCompraPaginadasResponse> => {
+    const q = new URLSearchParams();
+    if (params?.page) q.append('page', String(params.page));
+    if (params?.limit) q.append('limit', String(params.limit));
+    if (params?.sucursalId && params.sucursalId !== 'Todos') q.append('sucursalId', params.sucursalId);
+    if (params?.estado && params.estado !== 'TODOS') q.append('estado', params.estado);
+    if (params?.fechaDesde) q.append('fechaDesde', params.fechaDesde);
+    if (params?.fechaHasta) q.append('fechaHasta', params.fechaHasta);
+    if (params?.search) q.append('search', params.search);
+    if (params?.ordenarPor) q.append('ordenarPor', params.ordenarPor);
+
+    const query = q.toString() ? `?${q.toString()}` : '';
+    return apiFetch<import('./types').OrdenesCompraPaginadasResponse>(`/ordenes-compra${query}`);
+  },
+
+  getOrdenDetalle: (id: string): Promise<import('./types').OrdenCompraDetalladaResponse> =>
+    apiFetch<import('./types').OrdenCompraDetalladaResponse>(`/ordenes-compra/${id}`),
+
+  cambiarEstado: (id: string, estado: string, observaciones?: string) =>
+    apiFetch<any>(`/ordenes-compra/${id}/estado`, {
+      method: 'PATCH',
+      body: JSON.stringify({ estado, observaciones }),
+    }),
+
+  cambiarProveedorItem: (orderId: string, itemId: string, proveedorId: string | null) =>
+    apiFetch<any>(`/ordenes-compra/${orderId}/items/${itemId}/proveedor`, {
+      method: 'PATCH',
+      body: JSON.stringify({ proveedorId }),
+    }),
+
+  cambiarCantidadItem: (orderId: string, itemId: string, cantidadSugerida: number) =>
+    apiFetch<any>(`/ordenes-compra/${orderId}/items/${itemId}/cantidad`, {
+      method: 'PATCH',
+      body: JSON.stringify({ cantidadSugerida }),
+    }),
+
+  cambiarCostoItem: (orderId: string, itemId: string, costoUnitarioEstimado: number) =>
+    apiFetch<any>(`/ordenes-compra/${orderId}/items/${itemId}/costo`, {
+      method: 'PATCH',
+      body: JSON.stringify({ costoUnitarioEstimado }),
+    }),
+
+  agregarItemAOrden: (data: {
+    productoId: string;
+    cantidadSugerida: number;
+    proveedorId?: string | null;
+    costoUnitarioEstimado?: number;
+    sucursalId?: string;
+    origen?: 'MANUAL' | 'SUGERENCIA_IA' | 'SISTEMA_ROP';
+    recomendacionIaId?: string | null;
+    notas?: string;
+  }) =>
+    apiFetch<{ ordenCompraId: string; codigoOrden: string; estado: string; item: any }>(
+      '/ordenes-compra/items',
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+    ),
+};
+
 

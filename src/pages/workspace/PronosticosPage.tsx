@@ -8,6 +8,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Eye,
+  FileText,
   Filter,
   Package,
   RefreshCw,
@@ -15,15 +17,17 @@ import {
   ShoppingCart,
   TrendingDown,
   TrendingUp,
+  Truck,
   XCircle,
 } from 'lucide-react';
-import { analyticsApi, catalogApi } from '../../api/services';
-import type { Categoria, PronosticoDemanda } from '../../api/types';
+import { analyticsApi, catalogApi, organizationApi } from '../../api/services';
+import type { Almacen, Categoria, PronosticoDemanda } from '../../api/types';
 import { Empty } from '../../components/UI';
 import { SearchableSelect, type SearchableOption } from '../../components/SearchableSelect';
+import { PlanificarOrdenCompraModal, type PlanificarOrdenItem } from '../../components/PlanificarOrdenCompraModal';
 import { PageHeader, type WorkspacePageProps } from './shared';
 
-export function PronosticosPage({ refreshTrigger }: WorkspacePageProps) {
+export function PronosticosPage({ openForm, notify, refreshTrigger }: WorkspacePageProps) {
   // Configuración de proyección
   const [horizonte, setHorizonte] = useState<number>(30);
   const [ventanaHistorica, setVentanaHistorica] = useState<number>(60);
@@ -43,6 +47,8 @@ export function PronosticosPage({ refreshTrigger }: WorkspacePageProps) {
   // Datos y métricas
   const [pronosticos, setPronosticos] = useState<PronosticoDemanda[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [warehouses, setWarehouses] = useState<Almacen[]>([]);
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('');
   const [metricas, setMetricas] = useState({
     totalEnRiesgoQuiebre: 0,
     totalDeficitUnidades: 0,
@@ -54,6 +60,9 @@ export function PronosticosPage({ refreshTrigger }: WorkspacePageProps) {
   // Modal / Vista detallada de producto individual
   const [selectedProductDetail, setSelectedProductDetail] = useState<PronosticoDemanda | null>(null);
 
+  // Modal dedicado a Planificar Orden de Compra
+  const [planificarItem, setPlanificarItem] = useState<PlanificarOrdenItem | null>(null);
+
   // Opciones de categoría formateadas para SearchableSelect
   const categoriaOptions: SearchableOption[] = useMemo(() => {
     return categorias.map((c) => ({
@@ -63,9 +72,15 @@ export function PronosticosPage({ refreshTrigger }: WorkspacePageProps) {
     }));
   }, [categorias]);
 
-  // Cargar categorías al inicio
+  // Cargar categorías y almacenes al inicio
   useEffect(() => {
     catalogApi.getCategorias().then(setCategorias).catch(() => []);
+    organizationApi.getAlmacenes().then((whs) => {
+      setWarehouses(whs);
+      if (whs.length > 0) {
+        setSelectedWarehouseId(whs[0].id);
+      }
+    }).catch(() => []);
   }, []);
 
   // Cargar pronósticos paginados
@@ -577,6 +592,119 @@ export function PronosticosPage({ refreshTrigger }: WorkspacePageProps) {
             )}
           </div>
 
+          {/* Acciones Rápidas Inteligentes según Almacén Destino */}
+          <div
+            style={{
+              padding: '1rem',
+              background: '#fff',
+              borderRadius: '8px',
+              border: '1px solid var(--border-color)',
+              marginBottom: '1rem',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '1rem',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Package size={16} style={{ color: 'var(--brand-primary, #2563eb)' }} />
+                Reposición según tipo de almacén objetivo
+              </div>
+              <p style={{ margin: '0.2rem 0 0', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                Si el destino es <strong>Principal/Recepción</strong>, se gestiona una <strong>Orden de Compra</strong> externa. Si es <strong>Pulmón, Mostrador o Exposición</strong>, se ejecuta un <strong>Traslado Interno</strong> de stock.
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                  Almacén destino:
+                </label>
+                <select
+                  className="input-select"
+                  value={selectedWarehouseId}
+                  onChange={(e) => setSelectedWarehouseId(e.target.value)}
+                  style={{ fontSize: '0.8rem', padding: '0.25rem 0.5rem', minWidth: '180px' }}
+                >
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.nombre} ({w.tipo})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {(() => {
+                const targetWh = warehouses.find((w) => w.id === selectedWarehouseId);
+                const isSecondary = targetWh && ['PULMON', 'EXPOSICION', 'VENTA_MOSTRADOR'].includes(targetWh.tipo);
+
+                if (isSecondary) {
+                  return (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => openForm('movement', null, 'TRASLADO_INTERNO')}
+                      title={`Generar traslado interno hacia ${targetWh.nombre}`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        backgroundColor: '#f0fdf4',
+                        color: '#166534',
+                        border: '1px solid #bbf7d0',
+                        padding: '0.4rem 0.85rem',
+                        borderRadius: '6px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Truck size={14} />
+                      Reponer vía Traslado Interno
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      setPlanificarItem({
+                        productoId: selectedProductDetail.productoId,
+                        productoNombre: selectedProductDetail.productoNombre,
+                        productoSku: selectedProductDetail.productoSku,
+                        unidadMedida: selectedProductDetail.unidadMedidaSimbolo,
+                        cantidadSugerida: selectedProductDetail.deficitProyectado > 0 ? selectedProductDetail.deficitProyectado : 10,
+                        costoUnitarioEstimado: selectedProductDetail.proveedorCostoCompra ?? selectedProductDetail.costoPromedio,
+                        proveedorId: selectedProductDetail.proveedorSugeridoId,
+                        proveedorNombre: selectedProductDetail.proveedorSugeridoNombre,
+                        origen: 'MANUAL',
+                        motivo: `Déficit proyectado a ${horizonte} días: ${selectedProductDetail.deficitProyectado} unds`,
+                      });
+                    }}
+                    title="Planificar en la Orden de Compra PENDIENTE"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      padding: '0.4rem 0.85rem',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <FileText size={14} />
+                    Planificar en Orden de Compra
+                  </button>
+                );
+              })()}
+            </div>
+          </div>
+
           {/* Sugerencia de Reposición IA vinculada */}
           {selectedProductDetail.recomendacionId && (
             <div style={{ padding: '0.85rem 1rem', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -597,9 +725,25 @@ export function PronosticosPage({ refreshTrigger }: WorkspacePageProps) {
                   type="button"
                   className="btn btn-primary btn-sm"
                   disabled={actionLoading === selectedProductDetail.recomendacionId}
-                  onClick={() => handleAceptarRecomendacion(selectedProductDetail)}
+                  onClick={() => {
+                    setPlanificarItem({
+                      productoId: selectedProductDetail.productoId,
+                      productoNombre: selectedProductDetail.productoNombre,
+                      productoSku: selectedProductDetail.productoSku,
+                      unidadMedida: selectedProductDetail.unidadMedidaSimbolo,
+                      cantidadSugerida: selectedProductDetail.recomendacionCantidadSugerida || selectedProductDetail.deficitProyectado || 1,
+                      costoUnitarioEstimado: selectedProductDetail.proveedorCostoCompra ?? selectedProductDetail.costoPromedio,
+                      proveedorId: selectedProductDetail.proveedorSugeridoId,
+                      proveedorNombre: selectedProductDetail.proveedorSugeridoNombre,
+                      origen: 'SUGERENCIA_IA',
+                      recomendacionIaId: selectedProductDetail.recomendacionId,
+                      motivo: selectedProductDetail.recomendacionMotivo,
+                    });
+                  }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
                 >
-                  {actionLoading === selectedProductDetail.recomendacionId ? 'Procesando...' : 'Generar Orden de Compra'}
+                  <FileText size={14} />
+                  Anexar Sugerencia IA a Orden de Compra
                 </button>
               )}
             </div>
@@ -744,12 +888,29 @@ export function PronosticosPage({ refreshTrigger }: WorkspacePageProps) {
                       <td style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>
                         <button
                           type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => setSelectedProductDetail(p)}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.75rem' }}
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setSelectedProductDetail(p);
+                            window.scrollTo({ top: 380, behavior: 'smooth' });
+                          }}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            padding: '0.3rem 0.65rem',
+                            borderRadius: '6px',
+                            backgroundColor: selectedProductDetail?.productoId === p.productoId ? '#eff6ff' : '#ffffff',
+                            color: selectedProductDetail?.productoId === p.productoId ? '#1d4ed8' : '#334155',
+                            border: selectedProductDetail?.productoId === p.productoId ? '1px solid #93c5fd' : '1px solid #cbd5e1',
+                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease-in-out',
+                          }}
                         >
-                          <BarChart2 size={13} />
-                          Detalle
+                          <BarChart2 size={13} style={{ color: '#2563eb' }} />
+                          Ver Análisis
                         </button>
                       </td>
                     </tr>
@@ -788,6 +949,18 @@ export function PronosticosPage({ refreshTrigger }: WorkspacePageProps) {
           </div>
         </div>
       </section>
+
+      {/* Modal Dedicado para Planificación de Orden de Compra */}
+      {planificarItem && (
+        <PlanificarOrdenCompraModal
+          item={planificarItem}
+          onClose={() => setPlanificarItem(null)}
+          onSuccess={() => {
+            fetchPronosticos();
+          }}
+          notify={notify}
+        />
+      )}
     </>
   );
 }
