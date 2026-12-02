@@ -175,7 +175,10 @@ function MainApp() {
     );
   }
 
-  if (!user || !token) {
+  // Un usuario recién registrado todavía no pertenece a un negocio.
+  // Login también contiene el flujo de configuración inicial que crea el
+  // negocio, la sucursal, el almacén principal y asigna el rol PROPIETARIO.
+  if (!user || !token || !activeNegocio) {
     return <Login />;
   }
 
