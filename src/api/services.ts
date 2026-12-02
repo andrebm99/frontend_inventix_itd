@@ -1478,13 +1478,16 @@ export const reportsApi = {
     const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    const [dashboard, movements, monthlySales] = await Promise.all([
+    const [dashboard, movementsResponse, monthlySales] = await Promise.all([
       apiFetch<ApiDashboardResponse>('/reportes/dashboard'),
-      apiFetch<ApiMovimiento[]>('/movimientos').catch(() => []),
+      apiFetch<ApiMovimiento[] | { data: ApiMovimiento[] }>('/movimientos').catch(() => []),
       apiFetch<ApiSalesReport>(
         `/reportes/ventas?fechaInicio=${encodeURIComponent(monthStart)}&fechaFin=${encodeURIComponent(today)}`,
       ).catch(() => ({ totales: { totalFacturado: 0 } })),
     ]);
+    const movements = Array.isArray(movementsResponse)
+      ? movementsResponse
+      : (movementsResponse.data ?? []);
 
     return {
       resumen: {

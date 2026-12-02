@@ -706,7 +706,7 @@ export function PronosticosPage({ openForm, notify, refreshTrigger }: WorkspaceP
           </div>
 
           {/* Sugerencia de Reposición IA vinculada */}
-          {selectedProductDetail.recomendacionId && (
+          {selectedProductDetail.recomendacionId ? (
             <div style={{ padding: '0.85rem 1rem', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -746,6 +746,17 @@ export function PronosticosPage({ openForm, notify, refreshTrigger }: WorkspaceP
                   Anexar Sugerencia IA a Orden de Compra
                 </button>
               )}
+            </div>
+          ) : (
+            <div style={{ padding: '0.85rem 1rem', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '6px' }}>
+              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#334155' }}>
+                Sin sugerencia IA
+              </div>
+              <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                {selectedProductDetail.demandaDiariaPromedio <= 0
+                  ? `No hay ventas emitidas para este producto en los últimos ${selectedProductDetail.ventanaHistoricaDias} días; Gemini no genera una recomendación sin evidencia de demanda.`
+                  : 'El stock disponible cubre la demanda calculada y actualmente no requiere reposición.'}
+              </p>
             </div>
           )}
         </section>
