@@ -163,6 +163,7 @@ export interface StockAlmacen {
   productoId: string;
   codigoExistencia: string;
   cantidad: number;
+  cantidadReservada?: number;
   almacen?: { id: string; nombre: string };
   producto?: { id: string; nombre: string; sku: string; precioVenta: number; costoPromedio: number };
 }

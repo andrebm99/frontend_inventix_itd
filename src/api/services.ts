@@ -1002,6 +1002,7 @@ export const inventoryApi = {
       productoId: s.productoId || s.producto_id || '',
       codigoExistencia: s.codigoExistencia || s.codigo_existencia || '',
       cantidad: s.cantidad !== undefined ? Number(s.cantidad) : Number(s.cantidad_actual || 0),
+      cantidadReservada: Number(s.cantidadReservada ?? s.cantidad_reservada ?? 0),
       almacen: s.almacen,
       producto: s.producto
         ? {

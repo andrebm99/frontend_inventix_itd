@@ -126,7 +126,19 @@ export function RecordForm({
 
     const qty = Number(addQuantity) > 0 ? Number(addQuantity) : 1;
     const unitPrice = Number(prod.precioVenta) || 0;
+    const alreadyInCart = cart
+      .filter((item) => item.productoId === prod.id)
+      .reduce((total, item) => total + item.cantidad, 0);
+    const available = getStockInWarehouse(prod.id, selectedWarehouse);
 
+    if (alreadyInCart + qty > available) {
+      setError(
+        `Stock insuficiente para "${prod.nombre}". Disponible en este almacén: ${available}; solicitado: ${alreadyInCart + qty}.`,
+      );
+      return;
+    }
+
+    setError("");
     setCart((prev) => {
       const idx = prev.findIndex((i) => i.productoId === prod.id);
       if (idx >= 0) {
@@ -154,6 +166,19 @@ export function RecordForm({
   };
 
   const handleUpdateQty = (productoId: string, delta: number) => {
+    const currentItem = cart.find((item) => item.productoId === productoId);
+    if (currentItem && delta > 0) {
+      const available = getStockInWarehouse(productoId, selectedWarehouse);
+      const requested = currentItem.cantidad + delta;
+      if (requested > available) {
+        setError(
+          `Stock insuficiente para "${currentItem.producto.nombre}". Disponible en este almacén: ${available}; solicitado: ${requested}.`,
+        );
+        return;
+      }
+    }
+
+    setError("");
     setCart((prev) =>
       prev
         .map((item) => {
@@ -193,7 +218,16 @@ export function RecordForm({
           (s.almacenId === whId || (s as any).almacen_id === whId) &&
           (s.productoId === prodId || (s as any).producto_id === prodId),
       )
-      .reduce((acc, curr) => acc + Number(curr.cantidad ?? (curr as any).cantidad_actual ?? 0), 0);
+      .reduce(
+        (acc, curr) =>
+          acc +
+          Math.max(
+            0,
+            Number(curr.cantidad ?? (curr as any).cantidad_actual ?? 0) -
+              Number(curr.cantidadReservada ?? (curr as any).cantidad_reservada ?? 0),
+          ),
+        0,
+      );
   };
 
   const handleAddMovementLine = () => {
