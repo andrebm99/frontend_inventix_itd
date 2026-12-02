@@ -10,6 +10,15 @@ interface SearchableProductSelectProps {
   disabled?: boolean;
 }
 
+function normalizeSearchText(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 export function SearchableProductSelect({
   products,
   selectedProductId,
@@ -60,15 +69,30 @@ export function SearchableProductSelect({
     if (!debouncedTerm) {
       return products.slice(0, 30);
     }
-    const term = debouncedTerm.toLowerCase();
-    return products.filter(
-      (p) =>
-        p.nombre.toLowerCase().includes(term) ||
-        p.sku.toLowerCase().includes(term) ||
-        (p.codigoBarras && p.codigoBarras.toLowerCase().includes(term)) ||
-        (p.categoria?.nombre && p.categoria.nombre.toLowerCase().includes(term))
-    );
+    const searchWords = normalizeSearchText(debouncedTerm).split(/\s+/).filter(Boolean);
+
+    return products.filter((p) => {
+      const searchableText = normalizeSearchText(
+        [p.sku, p.nombre, p.codigoBarras, p.categoria?.nombre]
+          .filter(Boolean)
+          .join(" ")
+      );
+      return searchWords.every((word) => searchableText.includes(word));
+    });
   }, [products, debouncedTerm]);
+
+  const openDropdown = () => {
+    if (disabled) return;
+
+    // La etiqueta del producto seleccionado sirve para mostrarlo con el menú
+    // cerrado, pero no debe convertirse en un filtro literal al volver a abrirlo.
+    if (!isOpen) {
+      setInputValue("");
+      setDebouncedTerm("");
+      setIsDebouncing(false);
+    }
+    setIsOpen(true);
+  };
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -104,10 +128,8 @@ export function SearchableProductSelect({
           disabled ? "disabled" : ""
         }`}
         onClick={() => {
-          if (!disabled) {
-            setIsOpen(true);
-            inputRef.current?.focus();
-          }
+          openDropdown();
+          inputRef.current?.focus();
         }}
       >
         <Search size={16} className="searchable-icon-search" />
@@ -118,8 +140,7 @@ export function SearchableProductSelect({
           disabled={disabled}
           placeholder={placeholder}
           onFocus={() => {
-            setIsOpen(true);
-            inputRef.current?.select();
+            openDropdown();
           }}
           onChange={(e) => {
             setInputValue(e.target.value);
