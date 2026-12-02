@@ -67,6 +67,12 @@ export function RecordForm({
 
   // Catalog metadata
   const [categories, setCategories] = useState<Categoria[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState(
+    edit?.categoriaId || "",
+  );
+  const [showCategoryCreator, setShowCategoryCreator] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [creatingCategory, setCreatingCategory] = useState(false);
   const [units, setUnits] = useState<UnidadMedida[]>([]);
   const [products, setProducts] = useState<Producto[]>([]);
   const [warehouses, setWarehouses] = useState<Almacen[]>([]);
@@ -266,7 +272,16 @@ export function RecordForm({
           inventoryApi.getStock(),
         ]);
 
-        if (categoriesResult.status === "fulfilled") setCategories(categoriesResult.value);
+        if (categoriesResult.status === "fulfilled") {
+          const loadedCategories = categoriesResult.value;
+          setCategories(loadedCategories);
+          setSelectedCategoryId((current: string) =>
+            current || edit?.categoriaId || loadedCategories[0]?.id || "",
+          );
+          if (loadedCategories.length === 0 && kind === "product") {
+            setShowCategoryCreator(true);
+          }
+        }
         if (unitsResult.status === "fulfilled") setUnits(unitsResult.value);
         if (stockResult.status === "fulfilled") setStockList(stockResult.value);
 
@@ -347,6 +362,31 @@ export function RecordForm({
     loadMetadata();
   }, []);
 
+  async function createCategory() {
+    const nombre = newCategoryName.trim();
+    if (!nombre) {
+      setError("Ingresa el nombre de la nueva categoría");
+      return;
+    }
+
+    setError("");
+    setCreatingCategory(true);
+    try {
+      const created = await catalogApi.createCategoria({ nombre });
+      setCategories((current) =>
+        [...current, created].sort((a, b) => a.nombre.localeCompare(b.nombre)),
+      );
+      setSelectedCategoryId(created.id);
+      setNewCategoryName("");
+      setShowCategoryCreator(false);
+      notify(`Categoría "${created.nombre}" creada exitosamente`);
+    } catch (err: any) {
+      setError(err.message || "No se pudo crear la categoría");
+    } finally {
+      setCreatingCategory(false);
+    }
+  }
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
@@ -357,7 +397,8 @@ export function RecordForm({
 
     try {
       if (kind === "product") {
-        const categoryId = getText("categoriaId") || categories[0]?.id;
+        const categoryId =
+          getText("categoriaId") || selectedCategoryId || categories[0]?.id;
         const unitId = getText("unidadMedidaId") || units[0]?.id;
 
         if (!categoryId || !unitId) {
@@ -611,13 +652,51 @@ export function RecordForm({
               />
             </Field>
             <Field label="Categoría">
-              <select name="categoriaId" defaultValue={edit?.categoriaId}>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                  </option>
-                ))}
-              </select>
+              <div style={{ display: "flex", gap: 8 }}>
+                <select
+                  name="categoriaId"
+                  value={selectedCategoryId}
+                  onChange={(event) => setSelectedCategoryId(event.target.value)}
+                  style={{ flex: 1 }}
+                >
+                  {categories.length === 0 && (
+                    <option value="">Sin categorías registradas</option>
+                  )}
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setShowCategoryCreator((visible) => !visible)}
+                  style={{ whiteSpace: "nowrap", padding: "0 12px" }}
+                >
+                  <Plus size={15} /> Nueva
+                </button>
+              </div>
+              {showCategoryCreator && (
+                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                  <input
+                    value={newCategoryName}
+                    onChange={(event) => setNewCategoryName(event.target.value)}
+                    placeholder="Ej. Abarrotes"
+                    maxLength={100}
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={createCategory}
+                    disabled={creatingCategory}
+                    style={{ whiteSpace: "nowrap", padding: "0 14px" }}
+                  >
+                    {creatingCategory ? "Creando..." : "Crear"}
+                  </button>
+                </div>
+              )}
             </Field>
             <Field label="Unidad de Medida">
               <select name="unidadMedidaId" defaultValue={edit?.unidadMedidaId}>
