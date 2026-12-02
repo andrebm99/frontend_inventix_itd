@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
   MoreVertical,
@@ -10,18 +12,33 @@ import {
   Plus,
 } from "lucide-react";
 import { catalogApi, inventoryApi, organizationApi } from "../../api/services";
-import type { Almacen, Movimiento, Producto } from "../../api/types";
+import type { Almacen, Movimiento, PaginacionMovimientos, Producto } from "../../api/types";
 import { Badge, Empty, Modal, Table } from "../../components/UI";
 import { date, downloadCSV, money } from "../../utils/format";
 import { errorMessage, PageHeader, SearchToolbar, type WorkspacePageProps } from "./shared";
+
+const initialPaginacion: PaginacionMovimientos = {
+  totalRegistros: 0,
+  totalPaginas: 1,
+  paginaActual: 1,
+  limite: 10,
+  tieneMas: false,
+};
 
 export function MovimientosPage({ openForm, notify, refreshTrigger }: WorkspacePageProps) {
   const [movements, setMovements] = useState<Movimiento[]>([]);
   const [warehouses, setWarehouses] = useState<Almacen[]>([]);
   const [products, setProducts] = useState<Producto[]>([]);
+
+  // Filtros y paginación
   const [search, setSearch] = useState("");
   const [type, setType] = useState("Todos");
+  const [estadoFilter, setEstadoFilter] = useState("Todos");
   const [warehouse, setWarehouse] = useState("Todos");
+  const [ordenarPor, setOrdenarPor] = useState("FECHA_DESC");
+  const [limite, setLimite] = useState<number>(10);
+  const [paginaActual, setPaginaActual] = useState<number>(1);
+  const [paginacion, setPaginacion] = useState<PaginacionMovimientos>(initialPaginacion);
   const [loading, setLoading] = useState(true);
 
   // Contextual dropdown & modals
@@ -31,22 +48,42 @@ export function MovimientosPage({ openForm, notify, refreshTrigger }: WorkspaceP
   const [cancelMovementReason, setCancelMovementReason] = useState<string>("");
   const [cancelMovementLoading, setCancelMovementLoading] = useState<boolean>(false);
 
-  const loadData = useCallback(async () => {
+  const loadMovements = useCallback(async () => {
     setLoading(true);
-    const [loadedMovements, loadedWarehouses, loadedProducts] = await Promise.all([
-      inventoryApi.getMovimientos().catch(() => []),
-      organizationApi.getAlmacenes().catch(() => []),
-      catalogApi.getProductos().catch(() => []),
-    ]);
-    setMovements(loadedMovements);
-    setWarehouses(loadedWarehouses);
-    setProducts(loadedProducts);
-    setLoading(false);
-  }, []);
+    try {
+      const res = await inventoryApi.getMovimientosPaginados({
+        page: paginaActual,
+        limit: limite,
+        tipo: type !== "Todos" ? type : undefined,
+        estado: estadoFilter !== "Todos" ? estadoFilter : undefined,
+        almacenId: warehouse !== "Todos" ? warehouse : undefined,
+        search: search.trim() || undefined,
+        ordenarPor,
+      });
+      setMovements(res.data);
+      setPaginacion(res.paginacion);
+    } catch {
+      notify("Error al consultar movimientos");
+      setMovements([]);
+      setPaginacion(initialPaginacion);
+    } finally {
+      setLoading(false);
+    }
+  }, [paginaActual, limite, type, estadoFilter, warehouse, search, ordenarPor, notify]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData, refreshTrigger]);
+    void loadMovements();
+  }, [loadMovements, refreshTrigger]);
+
+  useEffect(() => {
+    Promise.all([
+      organizationApi.getAlmacenes().catch(() => []),
+      catalogApi.getProductos().catch(() => []),
+    ]).then(([loadedWarehouses, loadedProducts]) => {
+      setWarehouses(loadedWarehouses);
+      setProducts(loadedProducts);
+    });
+  }, [refreshTrigger]);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -60,12 +97,17 @@ export function MovimientosPage({ openForm, notify, refreshTrigger }: WorkspaceP
     return () => document.removeEventListener("click", handleOutsideClick);
   }, []);
 
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || (paginacion.totalPaginas > 0 && newPage > paginacion.totalPaginas)) return;
+    setPaginaActual(newPage);
+  };
+
   const changeStatus = async (id: string, action: "approve" | "complete") => {
     try {
       if (action === "approve") await inventoryApi.aprobarMovimiento(id);
       else await inventoryApi.completarMovimiento(id);
       notify(action === "approve" ? "Movimiento aprobado" : "Movimiento completado. Stock actualizado.");
-      await loadData();
+      await loadMovements();
     } catch (error) {
       notify(errorMessage(error, "No se pudo actualizar el movimiento"));
     }
@@ -82,7 +124,7 @@ export function MovimientosPage({ openForm, notify, refreshTrigger }: WorkspaceP
       notify("Movimiento anulado correctamente");
       setCancelMovementTarget(null);
       setCancelMovementReason("");
-      await loadData();
+      await loadMovements();
     } catch (err: any) {
       notify(errorMessage(err, "No se pudo anular el movimiento"));
     } finally {
@@ -90,19 +132,30 @@ export function MovimientosPage({ openForm, notify, refreshTrigger }: WorkspaceP
     }
   };
 
-  const exportMovements = () => {
-    downloadCSV("inventix-kardex-movimientos", [
-      ["Fecha", "Tipo", "Estado", "Motivo", "Almacén", "Proveedor"],
-      ...movements.map((item) => [
-        item.fecha,
-        item.tipo,
-        item.estado,
-        item.motivo || "",
-        item.almacenDestino?.nombre || item.almacenOrigen?.nombre || "",
-        item.proveedor?.razonSocial || item.proveedor?.razon_social || item.proveedor?.nombre || "",
-      ]),
-    ]);
-    notify("Reporte de movimientos descargado");
+  const exportMovements = async () => {
+    try {
+      const allMovs = await inventoryApi.getMovimientos();
+      downloadCSV("inventix-kardex-movimientos", [
+        ["#", "Fecha", "Tipo", "Estado", "Motivo", "Código TRF", "Almacén Origen", "Almacén Destino", "Proveedor", "Items", "Unidades", "Costo Total"],
+        ...allMovs.map((item) => [
+          item.filaNro ?? "",
+          item.fecha,
+          item.tipo,
+          item.estado,
+          item.motivo || "",
+          item.codigoTransferencia || "",
+          item.almacenOrigen?.nombre || "",
+          item.almacenDestino?.nombre || "",
+          item.proveedor?.razonSocial || item.proveedor?.razon_social || item.proveedor?.nombre || "",
+          item.totalItems ?? item.detalles?.length ?? 0,
+          item.totalUnidades ?? 0,
+          item.costoTotalMovimiento ?? 0,
+        ]),
+      ]);
+      notify("Reporte completo de movimientos descargado en CSV");
+    } catch {
+      notify("Error al exportar movimientos");
+    }
   };
 
   const query = search.toLowerCase();
@@ -123,11 +176,20 @@ export function MovimientosPage({ openForm, notify, refreshTrigger }: WorkspaceP
           </>
         }
       />
-      <SearchToolbar value={search} onChange={setSearch}>
+      <SearchToolbar
+        value={search}
+        onChange={(val) => {
+          setSearch(val);
+          setPaginaActual(1);
+        }}
+      >
         <select
           aria-label="Tipo de movimiento"
           value={type}
-          onChange={(event) => setType(event.target.value)}
+          onChange={(event) => {
+            setType(event.target.value);
+            setPaginaActual(1);
+          }}
         >
           <option value="Todos">Todos los tipos</option>
           <option value="ENTRADA_COMPRA">Entrada por Compra</option>
@@ -136,123 +198,165 @@ export function MovimientosPage({ openForm, notify, refreshTrigger }: WorkspaceP
           <option value="SALIDA_MERMA">Merma / Pérdida</option>
           <option value="AJUSTE_INVENTARIO">Ajuste de Inventario</option>
         </select>
+
+        <select
+          aria-label="Filtrar estado"
+          value={estadoFilter}
+          onChange={(event) => {
+            setEstadoFilter(event.target.value);
+            setPaginaActual(1);
+          }}
+        >
+          <option value="Todos">Todos los estados</option>
+          <option value="COMPLETADO">Completados</option>
+          <option value="APROBADO">Aprobados</option>
+          <option value="BORRADOR">Borradores</option>
+          <option value="ANULADO">Anulados</option>
+        </select>
+
         <select
           aria-label="Filtrar almacén"
           value={warehouse}
-          onChange={(event) => setWarehouse(event.target.value)}
+          onChange={(event) => {
+            setWarehouse(event.target.value);
+            setPaginaActual(1);
+          }}
         >
           <option value="Todos">Todos los almacenes</option>
           {warehouses.map((item) => (
-            <option key={item.id} value={item.nombre}>
+            <option key={item.id} value={item.id}>
               {item.nombre}
             </option>
           ))}
         </select>
+
+        <select
+          aria-label="Ordenar por"
+          value={ordenarPor}
+          onChange={(event) => {
+            setOrdenarPor(event.target.value);
+            setPaginaActual(1);
+          }}
+        >
+          <option value="FECHA_DESC">Más recientes</option>
+          <option value="FECHA_ASC">Más antiguos</option>
+          <option value="TIPO_ASC">Tipo (A-Z)</option>
+          <option value="ESTADO_ASC">Estado</option>
+        </select>
       </SearchToolbar>
 
       <section className="panel" style={{ minHeight: 380 }}>
-        <Table headers={["Fecha", "Tipo de Movimiento", "Código / Producto", "Almacén", "Estado", "Acción"]}>
-          {movements
-            .filter((m) => {
-              const lineas = m.detalles && m.detalles.length > 0 ? m.detalles : (m.detalle_movimiento || []);
-              const prodCodes = lineas
-                .map((d: any) => `${d.producto?.sku || ""} ${d.producto?.nombre || ""} ${d.producto?.codigo_barras || ""}`)
-                .join(" ");
-              return (
-                `${m.tipo} ${prodCodes} ${m.motivo || ""}`.toLowerCase().includes(query) &&
-                (type === "Todos" || m.tipo === type) &&
-                (warehouse === "Todos" ||
-                  m.almacenDestino?.nombre === warehouse ||
-                  m.almacenOrigen?.nombre === warehouse)
-              );
-            })
-            .map((m) => {
-              const isEntrada = m.tipo.startsWith("ENTRADA") || m.tipo.includes("POSITIVO");
-              const lineas = m.detalles && m.detalles.length > 0 ? m.detalles : (m.detalle_movimiento || []);
-              const firstLine = lineas[0];
-              const matchedProd =
-                firstLine?.producto ||
-                products.find((p) => p.id === (firstLine?.productoId || (firstLine as any)?.producto_id));
-              const prodSku =
-                matchedProd?.sku ||
-                matchedProd?.codigo_barras ||
-                (firstLine as any)?.producto_lote?.codigo_lote ||
-                "—";
-              const prodNombre = matchedProd?.nombre || "Producto asignado";
-              const extraCount = lineas.length > 1 ? lineas.length - 1 : 0;
+        <Table
+          headers={[
+            "#",
+            "Fecha",
+            "Tipo de Movimiento",
+            "Código / Producto",
+            "Almacén",
+            "Unidades / Costo",
+            "Estado",
+            "Acción",
+          ]}
+        >
+          {movements.map((m) => {
+            const isEntrada = m.tipo.startsWith("ENTRADA") || m.tipo.includes("POSITIVO");
+            const lineas = m.detalles && m.detalles.length > 0 ? m.detalles : (m.detalle_movimiento || []);
+            const firstLine = lineas[0];
+            const matchedProd =
+              firstLine?.producto ||
+              products.find((p) => p.id === (firstLine?.productoId || (firstLine as any)?.producto_id));
+            const prodSku =
+              matchedProd?.sku ||
+              matchedProd?.codigo_barras ||
+              (firstLine as any)?.producto_lote?.codigo_lote ||
+              firstLine?.lote?.codigoLote ||
+              "—";
+            const prodNombre = matchedProd?.nombre || (firstLine as any)?.producto_nombre || "Producto asignado";
+            const extraCount = lineas.length > 1 ? lineas.length - 1 : 0;
 
-              return (
-                <tr key={m.id}>
-                  <td>{date(m.fecha)}</td>
-                  <td>
-                    <Badge tone={isEntrada ? "green" : "gray"}>{m.tipo}</Badge>
-                    <div style={{ fontSize: 11, color: "#7a8d80", marginTop: 3 }}>
-                      Por: {m.usuario?.nombre || "Sistema"}
-                    </div>
-                  </td>
-                  <td>
-                    <div style={{ display: "flex", flexDirection: "column" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            return (
+              <tr key={m.id}>
+                <td style={{ color: "#94a3b8", fontSize: 12, fontWeight: 500, width: 40 }}>
+                  {m.filaNro ?? "-"}
+                </td>
+                <td>{date(m.fecha)}</td>
+                <td>
+                  <Badge tone={isEntrada ? "green" : "gray"}>{m.tipo}</Badge>
+                  <div style={{ fontSize: 11, color: "#7a8d80", marginTop: 3 }}>
+                    Por: {m.usuario?.nombre || "Sistema"}
+                  </div>
+                </td>
+                <td>
+                  <div style={{ display: "flex", flexDirection: "column" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span
+                        style={{
+                          fontFamily: "monospace",
+                          fontWeight: 700,
+                          fontSize: 12,
+                          color: "#166534",
+                          background: "#eef8f2",
+                          padding: "2px 6px",
+                          borderRadius: 4,
+                          border: "1px solid #c7e6d3",
+                        }}
+                      >
+                        {prodSku}
+                      </span>
+                      {extraCount > 0 && (
                         <span
                           style={{
-                            fontFamily: "monospace",
-                            fontWeight: 700,
-                            fontSize: 12,
-                            color: "#166534",
-                            background: "#eef8f2",
-                            padding: "2px 6px",
+                            fontSize: 10,
+                            color: "#556b5b",
+                            background: "#e8ece9",
+                            padding: "1px 5px",
                             borderRadius: 4,
-                            border: "1px solid #c7e6d3",
                           }}
                         >
-                          {prodSku}
+                          +{extraCount} más
                         </span>
-                        {extraCount > 0 && (
-                          <span
-                            style={{
-                              fontSize: 10,
-                              color: "#556b5b",
-                              background: "#e8ece9",
-                              padding: "1px 5px",
-                              borderRadius: 4,
-                            }}
-                          >
-                            +{extraCount} más
-                          </span>
-                        )}
-                      </div>
-                      <small style={{ marginTop: 2, color: "#3b4e41", fontWeight: 500 }}>
-                        {prodNombre} {firstLine?.cantidad ? `(${firstLine.cantidad} uds)` : ""}
-                      </small>
+                      )}
                     </div>
-                  </td>
-                  <td>
-                    <div>
-                      {m.almacenOrigen?.nombre && `${m.almacenOrigen.nombre} → `}
-                      {m.almacenDestino?.nombre || "Almacén Principal"}
+                    <small style={{ marginTop: 2, color: "#3b4e41", fontWeight: 500 }}>
+                      {prodNombre} {firstLine?.cantidad ? `(${firstLine.cantidad} uds)` : ""}
+                    </small>
+                  </div>
+                </td>
+                <td>
+                  <div>
+                    {m.almacenOrigen?.nombre && `${m.almacenOrigen.nombre} → `}
+                    {m.almacenDestino?.nombre || "Almacén Principal"}
+                  </div>
+                  {m.proveedor && (
+                    <div style={{ fontSize: 11, color: "#274b33", marginTop: 2 }}>
+                      📦 Prov: {m.proveedor.razonSocial || m.proveedor.razon_social || m.proveedor.nombre}
                     </div>
-                    {m.proveedor && (
-                      <div style={{ fontSize: 11, color: "#274b33", marginTop: 2 }}>
-                        📦 Prov: {m.proveedor.razonSocial || m.proveedor.razon_social || m.proveedor.nombre}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    <Badge
-                      tone={
-                        m.estado === "COMPLETADO"
-                          ? "green"
-                          : m.estado === "APROBADO"
-                            ? "amber"
-                            : m.estado === "ANULADO"
-                              ? "red"
-                              : "gray"
-                      }
-                    >
-                      {m.estado}
-                    </Badge>
-                  </td>
-                  <td style={{ position: "relative" }}>
+                  )}
+                </td>
+                <td>
+                  <div>
+                    <strong>{m.totalUnidades ?? 0} uds</strong>
+                  </div>
+                  <small style={{ color: "#64748b", fontSize: 11 }}>
+                    {money(m.costoTotalMovimiento ?? 0)}
+                  </small>
+                </td>
+                <td>
+                  <Badge
+                    tone={
+                      m.estado === "COMPLETADO"
+                        ? "green"
+                        : m.estado === "APROBADO"
+                          ? "amber"
+                          : m.estado === "ANULADO"
+                            ? "red"
+                            : "gray"
+                    }
+                  >
+                    {m.estado}
+                  </Badge>
+                </td>
+                <td style={{ position: "relative" }}>
                     <div className="action-menu-container" style={{ position: "relative", display: "inline-block" }}>
                       <button
                         type="button"
@@ -446,7 +550,104 @@ export function MovimientosPage({ openForm, notify, refreshTrigger }: WorkspaceP
               );
             })}
         </Table>
-        {!movements.length && !loading && <Empty text="No hay movimientos registrados" />}
+        {!movements.length && !loading && (
+          <Empty text="No se encontraron movimientos con los filtros aplicados" />
+        )}
+
+        {/* CONTROLES DE PAGINACIÓN COMPLETA */}
+        {paginacion.totalRegistros > 0 && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 12,
+              padding: "14px 18px",
+              borderTop: "1px solid #e2e8f0",
+              background: "#fafbfd",
+              fontSize: 12,
+              color: "#64748b",
+            }}
+          >
+            <div>
+              Mostrando{" "}
+              <strong style={{ color: "#1e293b" }}>
+                {(paginacion.paginaActual - 1) * paginacion.limite + 1}
+              </strong>{" "}
+              a{" "}
+              <strong style={{ color: "#1e293b" }}>
+                {Math.min(paginacion.paginaActual * paginacion.limite, paginacion.totalRegistros)}
+              </strong>{" "}
+              de <strong style={{ color: "#1e293b" }}>{paginacion.totalRegistros}</strong> movimientos
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <span>Filas por página:</span>
+                <select
+                  value={limite}
+                  onChange={(e) => {
+                    setLimite(Number(e.target.value));
+                    setPaginaActual(1);
+                  }}
+                  style={{
+                    padding: "4px 8px",
+                    borderRadius: 6,
+                    border: "1px solid #cbd5e1",
+                    fontSize: 12,
+                    background: "#fff",
+                  }}
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </label>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => handlePageChange(paginacion.paginaActual - 1)}
+                  disabled={paginacion.paginaActual <= 1 || loading}
+                  style={{
+                    height: 30,
+                    padding: "0 10px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    fontSize: 12,
+                  }}
+                >
+                  <ChevronLeft size={14} /> Anterior
+                </button>
+
+                <span style={{ fontWeight: 600, color: "#334155", padding: "0 6px" }}>
+                  Página {paginacion.paginaActual} de {paginacion.totalPaginas || 1}
+                </span>
+
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => handlePageChange(paginacion.paginaActual + 1)}
+                  disabled={!paginacion.tieneMas || loading}
+                  style={{
+                    height: 30,
+                    padding: "0 10px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    fontSize: 12,
+                  }}
+                >
+                  Siguiente <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* MODAL VER DETALLE DEL MOVIMIENTO */}

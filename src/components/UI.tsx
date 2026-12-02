@@ -27,16 +27,25 @@ export function Modal({
   onClose,
   children,
   size = "normal",
+  style,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  size?: "normal" | "wide";
+  size?: "normal" | "wide" | "extra-wide" | "xl";
+  style?: React.CSSProperties;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
   }, []);
+  const sizeClass =
+    size === "extra-wide" || size === "xl"
+      ? "modal-extra-wide"
+      : size === "wide"
+        ? "modal-wide"
+        : "";
+
   return (
     <dialog
       ref={ref}
@@ -44,7 +53,8 @@ export function Modal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className={`modal ${size === "wide" ? "modal-wide" : ""}`}
+      className={`modal ${sizeClass}`}
+      style={style}
     >
       <div className="modal-title">
         <h2>{title}</h2>

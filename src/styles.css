@@ -970,6 +970,10 @@ tr:last-child td {
 .modal:has(.pos-container) {
   width: min(1000px, 95vw);
 }
+.modal.modal-extra-wide,
+.modal.modal-xl {
+  width: min(1320px, 97vw);
+}
 .modal::backdrop {
   background: #143d3566;
   backdrop-filter: blur(3px);

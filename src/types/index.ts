@@ -7,6 +7,7 @@ export type Page =
   | 'Proveedores'
   | 'Ventas'
   | 'Pronósticos'
+  | 'Órdenes de compra'
   | 'Clasificación ABC'
   | 'Reabastecimiento'
   | 'Reportes'

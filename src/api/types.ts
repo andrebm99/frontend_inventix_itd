@@ -68,6 +68,24 @@ export interface Producto {
   categoria?: { id: string; nombre: string };
   unidadMedida?: { id: string; nombre: string; simbolo: string };
   stockTotal?: number;
+  stockDisponible?: number;
+  margenGananciaPorcentaje?: number;
+  claseAbc?: string;
+  estadoStock?: string;
+  filaNro?: number;
+}
+
+export interface PaginacionProductos {
+  totalRegistros: number;
+  totalPaginas: number;
+  paginaActual: number;
+  limite: number;
+  tieneMas: boolean;
+}
+
+export interface ProductosPaginadosResponse {
+  data: Producto[];
+  paginacion: PaginacionProductos;
 }
 
 export interface Almacen {
@@ -90,18 +108,53 @@ export interface Sucursal {
   almacenes?: Almacen[];
 }
 
+export interface LoteAlmacenDetalle {
+  almacen_id: string;
+  almacen_nombre: string;
+  cantidad_actual: number;
+  cantidad_disponible: number;
+}
+
 export interface Lote {
+  filaNro?: number;
   id: string;
   productoId: string;
+  productoNombre?: string;
+  productoSku?: string;
+  productoCodigoBarras?: string;
+  categoriaNombre?: string;
+  unidadMedidaSimbolo?: string;
   numeroLote: string;
+  codigoLote?: string;
   fechaVencimiento: string;
   fechaFabricacion?: string;
+  diasRestantes?: number | null;
   cantidadInicial: number;
+  cantidadActual?: number;
+  cantidadReservada?: number;
   cantidadDisponible: number;
   costoUnitario: number;
+  precioVenta?: number;
   estado: 'DISPONIBLE' | 'POR_VENCER' | 'CUARENTENA' | 'AGOTADO' | 'VENCIDO';
+  estadoSanitario?: string;
+  estadoCalculado?: 'DISPONIBLE' | 'POR_VENCER' | 'CUARENTENA' | 'AGOTADO' | 'VENCIDO';
+  almacenResumenNombre?: string;
+  almacenesDetalle?: LoteAlmacenDetalle[];
   producto?: { id: string; nombre: string; sku: string };
   almacen?: { id: string; nombre: string };
+}
+
+export interface PaginacionLotes {
+  totalRegistros: number;
+  totalPaginas: number;
+  paginaActual: number;
+  limite: number;
+  tieneMas: boolean;
+}
+
+export interface LotesPaginadosResponse {
+  data: Lote[];
+  paginacion: PaginacionLotes;
 }
 
 export interface StockAlmacen {
@@ -112,6 +165,45 @@ export interface StockAlmacen {
   cantidad: number;
   almacen?: { id: string; nombre: string };
   producto?: { id: string; nombre: string; sku: string; precioVenta: number; costoPromedio: number };
+}
+
+export interface ExistenciaAlmacenItem {
+  filaNro: number;
+  stockId: string;
+  almacenId: string;
+  almacenNombre: string;
+  almacenTipo: string;
+  productoId: string;
+  productoNombre: string;
+  productoSku: string;
+  productoCodigoBarras?: string | null;
+  categoriaNombre: string;
+  unidadMedidaSimbolo: string;
+  costoPromedio: number;
+  precioVenta: number;
+  codigoExistencia: string;
+  cantidadActual: number;
+  cantidadReservada: number;
+  cantidadDisponible: number;
+  loteId?: string | null;
+  codigoLote?: string | null;
+  fechaFabricacion?: string | null;
+  fechaVencimiento?: string | null;
+  diasRestantes?: number | null;
+  estadoExistencia: 'DISPONIBLE' | 'POR_VENCER' | 'VENCIDO' | 'CUARENTENA' | 'SIN_STOCK';
+}
+
+export interface PaginacionExistenciasAlmacen {
+  totalRegistros: number;
+  totalPaginas: number;
+  paginaActual: number;
+  limite: number;
+  tieneMas: boolean;
+}
+
+export interface ExistenciasAlmacenResponse {
+  data: ExistenciaAlmacenItem[];
+  paginacion: PaginacionExistenciasAlmacen;
 }
 
 export interface Proveedor {
@@ -150,15 +242,36 @@ export interface Movimiento {
   estado: MovimientoEstado;
   motivo?: string;
   fecha: string;
+  fechaRegistro?: string;
+  fechaAplicacion?: string;
   almacenOrigenId?: string;
   almacenDestinoId?: string;
-  almacenOrigen?: { id: string; nombre: string };
-  almacenDestino?: { id: string; nombre: string };
+  almacenOrigen?: { id: string; nombre: string; tipo?: string };
+  almacenDestino?: { id: string; nombre: string; tipo?: string };
   proveedorId?: string;
   proveedor?: { id: string; razonSocial?: string; razon_social?: string; ruc?: string; nombre?: string };
-  usuario?: { id: string; nombre: string };
+  usuario?: { id: string; nombre: string; correo?: string };
+  codigoTransferencia?: string;
+  movimientoReversoId?: string;
+  totalItems?: number;
+  totalUnidades?: number;
+  costoTotalMovimiento?: number;
+  filaNro?: number;
   detalles: MovimientoDetalle[];
   detalle_movimiento?: any[];
+}
+
+export interface PaginacionMovimientos {
+  totalRegistros: number;
+  totalPaginas: number;
+  paginaActual: number;
+  limite: number;
+  tieneMas: boolean;
+}
+
+export interface MovimientosPaginadosResponse {
+  data: Movimiento[];
+  paginacion: PaginacionMovimientos;
 }
 
 export interface MetodoPago {
@@ -177,7 +290,38 @@ export interface VentaDetalle {
   producto?: { id: string; nombre: string; sku: string };
 }
 
+export interface MetricasCaja {
+  totalVentasEmitidas: number;
+  subtotalNeto: number;
+  impuestoTotal: number;
+  montoTotalFacturado: number;
+  montoEfectivo: number;
+  montoTarjetas: number;
+  montoBilleteras: number;
+  montoTotalDigital: number;
+  totalVentasAnuladas: number;
+  montoTotalAnulado: number;
+  periodoDesde?: string;
+  periodoHasta?: string;
+}
+
+export interface PaginacionVentas {
+  totalRegistros: number;
+  limite: number;
+  offset: number;
+  totalPaginas: number;
+  paginaActual: number;
+  tieneMas: boolean;
+}
+
+export interface ResumenCajaData {
+  metricas: MetricasCaja;
+  ventas: Venta[];
+  paginacion: PaginacionVentas;
+}
+
 export interface Venta {
+  filaNro?: number;
   id: string;
   numeroComprobante: string;
   tipoComprobante: string;
@@ -188,6 +332,8 @@ export interface Venta {
   total: number;
   fecha: string;
   estado: string;
+  totalUnidades?: number;
+  metodosPagoResumen?: string;
   usuario?: { id: string; nombre: string; correo?: string };
   sucursal?: { id: string; nombre: string };
   almacen?: { id: string; nombre: string };
@@ -206,24 +352,171 @@ export interface Venta {
 }
 
 export interface AbcClassification {
+  filaNro?: number;
   id: string;
-  product: { id: string; name: string; sku?: string };
+  productoId?: string;
+  productoNombre?: string;
+  productoSku?: string;
+  productoCodigoBarras?: string;
+  categoriaId?: string;
+  categoriaNombre?: string;
+  unidadMedidaSimbolo?: string;
+  costoPromedio?: number;
+  precioVenta?: number;
+  stockTotal?: number;
+  stockDisponible?: number;
+  clase?: 'A' | 'B' | 'C';
   classification: 'A' | 'B' | 'C';
+  valorConsumo?: number;
   consumptionValue: number;
+  porcentajeParticipacion?: number;
   participationPercentage: number;
+  porcentajeAcumulado?: number;
+  periodoInicio?: string;
+  periodoFin?: string;
   periodStart: string;
   periodEnd: string;
+  calculadoEl?: string;
   calculatedAt?: string;
+  product: { id: string; name: string; sku?: string };
+}
+
+export interface MetricasAbc {
+  granTotalConsumo: number;
+  totalClaseA: number;
+  totalClaseB: number;
+  totalClaseC: number;
+}
+
+export interface PaginacionAbc {
+  totalRegistros: number;
+  totalPaginas: number;
+  paginaActual: number;
+  limite: number;
+  tieneMas: boolean;
+}
+
+export interface AbcPaginadaResponse {
+  data: AbcClassification[];
+  metricas: MetricasAbc;
+  paginacion: PaginacionAbc;
 }
 
 export interface ReplenishmentPolicy {
+  filaNro?: number;
   id: string;
+  almacenId?: string;
+  almacenNombre?: string;
+  sucursalId?: string;
+  sucursalNombre?: string;
+  productoId?: string;
+  productoNombre?: string;
+  productoSku?: string;
+  productoCodigoBarras?: string;
+  categoriaId?: string;
+  categoriaNombre?: string;
+  unidadMedidaSimbolo?: string;
+  costoPromedio?: number;
+  precioVenta?: number;
+  stockActual?: number;
+  stockReservado?: number;
+  stockDisponible?: number;
+  stockSeguridad?: number;
+  puntoReorden?: number;
+  stockMaximo?: number;
+  estadoReposicion?: 'SIN_STOCK' | 'REPONER' | 'OPTIMO' | 'SOBRESTOCK';
+  cantidadSugerida?: number;
+  inversionEstimada?: number;
+  proveedorSugeridoId?: string;
+  proveedorSugeridoNombre?: string;
+  proveedorLeadTimeDias?: number | null;
+  proveedorCostoCompra?: number | null;
+  calculadoEl?: string;
+  // Compatibilidad anterior
   product: { id: string; name: string; sku?: string };
   warehouse: { id: string; name: string };
   safetyStock: number;
   reorderPoint: number;
   maximumStock: number;
   calculatedAt?: string;
+}
+
+export interface PaginacionPoliticas {
+  totalRegistros: number;
+  totalPaginas: number;
+  paginaActual: number;
+  limite: number;
+  tieneMas: boolean;
+}
+
+export interface PoliticasPaginadasResponse {
+  data: ReplenishmentPolicy[];
+  paginacion: PaginacionPoliticas;
+}
+
+export interface SerieHistoricaPunto {
+  semanaAtras: number;
+  etiqueta: string;
+  unidades: number;
+}
+
+export interface PronosticoDemanda {
+  filaNro: number;
+  productoId: string;
+  productoNombre: string;
+  productoSku: string;
+  productoCodigoBarras?: string;
+  categoriaId?: string;
+  categoriaNombre: string;
+  unidadMedidaSimbolo: string;
+  costoPromedio: number;
+  precioVenta: number;
+  stockTotal: number;
+  stockDisponible: number;
+  unidadesVendidasHistoricas: number;
+  diasConVentas: number;
+  horizonteDias: number;
+  ventanaHistoricaDias: number;
+  demandaDiariaPromedio: number;
+  demandaProyectada: number;
+  diasCobertura: number;
+  fechaEstimadaQuiebre?: string | null;
+  estadoPronostico: 'TODOS' | 'QUIEBRE_INMINENTE' | 'SIN_STOCK' | 'CUBIERTO';
+  deficitProyectado: number;
+  inversionRequeridaEstimada: number;
+  nivelConfianza: 'ALTA' | 'MEDIA' | 'BAJA';
+  proveedorSugeridoId?: string | null;
+  proveedorSugeridoNombre?: string | null;
+  proveedorLeadTimeDias?: number | null;
+  proveedorCostoCompra?: number | null;
+  recomendacionId?: string | null;
+  recomendacionEstado?: 'PENDIENTE' | 'ACEPTADA' | 'DESCARTADA' | null;
+  recomendacionCantidadSugerida?: number | null;
+  recomendacionConfianza?: number | null;
+  recomendacionMotivo?: string | null;
+  serieHistorica: SerieHistoricaPunto[];
+}
+
+export interface MetricasPronosticos {
+  totalEnRiesgoQuiebre: number;
+  totalDeficitUnidades: number;
+  totalInversionRequerida: number;
+  horizonteDias: number;
+  ventanaHistoricaDias: number;
+}
+
+export interface PaginacionPronosticos {
+  totalRegistros: number;
+  totalPaginas: number;
+  paginaActual: number;
+  limite: number;
+  tieneMas: boolean;
+}
+
+export interface PronosticosPaginadosResponse {
+  data: PronosticoDemanda[];
+  metricas: MetricasPronosticos;
+  paginacion: PaginacionPronosticos;
 }
 
 export interface AnalysisResult {
@@ -294,4 +587,150 @@ export interface IamPermission {
   clave: string;
   descripcion: string;
 }
+
+export interface LineaKardexDetalle {
+  filaNro: number;
+  movimientoId?: string | null;
+  fecha: string;
+  tipo: string;
+  motivo: string;
+  codigoTransferencia?: string | null;
+  sucursal?: string | null;
+  almacenOrigen?: string | null;
+  almacenDestino?: string | null;
+  proveedor?: string | null;
+  lote?: string | null;
+  loteVencimiento?: string | null;
+  entrada: {
+    cantidad: number;
+    costoUnitario: number;
+    total: number;
+  };
+  salida: {
+    cantidad: number;
+    costoUnitario: number;
+    total: number;
+  };
+  saldo: {
+    cantidad: number;
+    costoPromedio: number;
+    valorTotal: number;
+  };
+  esSaldoInicial: boolean;
+}
+
+export interface KardexPaginadoResponse {
+  producto: {
+    id: string;
+    nombre: string;
+    sku: string;
+    costoPromedioActual: number;
+    precioVentaBase: number;
+  };
+  filtroAplicado: any;
+  resumen: {
+    saldoInicial: { cantidad: number; valorTotal: number };
+    totalEntradas: { cantidad: number; valorTotal: number };
+    totalSalidas: { cantidad: number; valorTotal: number };
+    saldoFinal: { cantidad: number; costoPromedio: number; valorTotal: number };
+  };
+  totalMovimientos: number;
+  lineasKardex: LineaKardexDetalle[];
+  todasLasLineas?: LineaKardexDetalle[];
+  paginacion: {
+    totalRegistros: number;
+    totalPaginas: number;
+    paginaActual: number;
+    limite: number;
+    tieneMas: boolean;
+  };
+}
+
+export type OrdenCompraEstado = 'PENDIENTE' | 'APROBADA' | 'PROCESADA' | 'CANCELADA';
+export type DetalleOrdenOrigen = 'IA' | 'MANUAL';
+
+export interface OrdenCompraItemResumen {
+  id: string;
+  codigoOrden: string;
+  fechaPlanificacion: string;
+  estado: OrdenCompraEstado;
+  observaciones?: string | null;
+  sucursal: { id: string; nombre: string };
+  usuarioCreador: { id: string; nombre: string; correo: string };
+  createdAt: string;
+  updatedAt: string;
+  metricas: {
+    totalItems: number;
+    totalUnidades: number;
+    montoTotalEstimado: number;
+    totalProveedoresDistintos: number;
+  };
+}
+
+export interface DetalleOrdenCompraItem {
+  id: string;
+  productoId: string;
+  productoNombre: string;
+  productoSku: string;
+  productoCodigoBarras?: string | null;
+  categoriaNombre: string;
+  unidadMedida: string;
+  cantidadSugerida: number;
+  costoUnitarioEstimado: number;
+  subtotalEstimado: number;
+  origen: DetalleOrdenOrigen;
+  recomendacionIa?: {
+    id: string;
+    confianza: number;
+    motivo?: string | null;
+  } | null;
+  notas?: string | null;
+  createdAt: string;
+}
+
+export interface GrupoProveedorOrden {
+  proveedor: {
+    id: string | null;
+    razonSocial: string;
+    ruc?: string | null;
+    telefono?: string | null;
+    correo?: string | null;
+    leadTimeDias?: number | null;
+  };
+  items: DetalleOrdenCompraItem[];
+  subtotalGrupo: number;
+  totalUnidadesGrupo: number;
+}
+
+export interface OrdenCompraDetalladaResponse {
+  id: string;
+  codigoOrden: string;
+  fechaPlanificacion: string;
+  estado: OrdenCompraEstado;
+  observaciones?: string | null;
+  sucursal: { id: string; nombre: string };
+  usuarioCreador: { id: string; nombre: string; correo: string };
+  createdAt: string;
+  updatedAt: string;
+  resumen: {
+    totalItems: number;
+    totalUnidades: number;
+    montoTotalEstimado: number;
+    totalGruposProveedores: number;
+  };
+  gruposPorProveedor: GrupoProveedorOrden[];
+  itemsPlano: any[];
+}
+
+export interface OrdenesCompraPaginadasResponse {
+  data: OrdenCompraItemResumen[];
+  paginacion: {
+    totalRegistros: number;
+    totalPaginas: number;
+    paginaActual: number;
+    limite: number;
+    tieneMas: boolean;
+  };
+}
+
 

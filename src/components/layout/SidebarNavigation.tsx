@@ -1,11 +1,11 @@
-import { ArrowLeftRight, BarChart3, Box, CalendarClock, ChartNoAxesCombined, FileChartColumn, LayoutDashboard, LogOut, Package, ShoppingBag, ShoppingCart, Truck, Users, Warehouse } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Box, CalendarClock, ChartNoAxesCombined, FileChartColumn, FileText, LayoutDashboard, LogOut, Package, ShoppingBag, ShoppingCart, Truck, Users, Warehouse } from 'lucide-react';
 import type { Page } from '../../types';
 import type { BusinessItem, UserProfile } from '../../api/types';
 import { canAccessPage } from '../../auth/permissions';
 
 const navigationGroups = [
   { title: 'GENERAL', items: [['Resumen', LayoutDashboard], ['Productos', Package], ['Movimientos', ArrowLeftRight], ['Almacenes', Warehouse], ['Lotes y vencimientos', CalendarClock], ['Proveedores', Truck], ['Ventas', ShoppingBag]] },
-  { title: 'ANÁLISIS Y CONTROL', items: [['Pronósticos', ChartNoAxesCombined], ['Clasificación ABC', BarChart3], ['Reabastecimiento', ShoppingCart], ['Reportes', FileChartColumn]] },
+  { title: 'ANÁLISIS Y CONTROL', items: [['Pronósticos', ChartNoAxesCombined], ['Órdenes de compra', FileText], ['Clasificación ABC', BarChart3], ['Reabastecimiento', ShoppingCart], ['Reportes', FileChartColumn]] },
   { title: 'ADMINISTRACIÓN', items: [['Usuarios', Users]] },
 ] as const;
 

@@ -1,17 +1,70 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Eye, Plus, Printer, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  DollarSign,
+  Eye,
+  FileText,
+  Plus,
+  Printer,
+  RotateCcw,
+  Smartphone,
+  Wallet,
+} from "lucide-react";
 import { salesApi } from "../../api/services";
-import type { Venta } from "../../api/types";
+import type { MetricasCaja, PaginacionVentas, Venta } from "../../api/types";
 import { Badge, Empty, Modal, Table } from "../../components/UI";
 import { date, money } from "../../utils/format";
 import { useAuth } from "../../context/AuthContext";
 import { ThermalReceipt } from "../../components/ThermalReceipt";
 import { errorMessage, PageHeader, SearchToolbar, type WorkspacePageProps } from "./shared";
 
+const initialMetricas: MetricasCaja = {
+  totalVentasEmitidas: 0,
+  subtotalNeto: 0,
+  impuestoTotal: 0,
+  montoTotalFacturado: 0,
+  montoEfectivo: 0,
+  montoTarjetas: 0,
+  montoBilleteras: 0,
+  montoTotalDigital: 0,
+  totalVentasAnuladas: 0,
+  montoTotalAnulado: 0,
+};
+
+const initialPaginacion: PaginacionVentas = {
+  totalRegistros: 0,
+  limite: 10,
+  offset: 0,
+  totalPaginas: 1,
+  paginaActual: 1,
+  tieneMas: false,
+};
+
+function getTodayDateString(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function VentasPage({ openForm, notify, refreshTrigger }: WorkspacePageProps) {
   const { user } = useAuth();
   const [sales, setSales] = useState<Venta[]>([]);
+  const [metricas, setMetricas] = useState<MetricasCaja>(initialMetricas);
+  const [paginacion, setPaginacion] = useState<PaginacionVentas>(initialPaginacion);
+
+  // Filters & Pagination state (por defecto inicializado con la fecha de hoy)
+  const todayStr = getTodayDateString();
   const [search, setSearch] = useState("");
+  const [estadoFilter, setEstadoFilter] = useState<string>("");
+  const [fechaDesde, setFechaDesde] = useState<string>(todayStr);
+  const [fechaHasta, setFechaHasta] = useState<string>(todayStr);
+  const [limite, setLimite] = useState<number>(10);
+  const [paginaActual, setPaginaActual] = useState<number>(1);
   const [loading, setLoading] = useState(true);
 
   // View receipt & Cancellation state
@@ -19,17 +72,58 @@ export function VentasPage({ openForm, notify, refreshTrigger }: WorkspacePagePr
   const [selectedSaleToCancel, setSelectedSaleToCancel] = useState<Venta | null>(null);
   const [cancelMotivo, setCancelMotivo] = useState("");
   const [cancelLoading, setCancelLoading] = useState(false);
+  const [loadingTicket, setLoadingTicket] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const data = await salesApi.getVentas().catch(() => []);
-    setSales(data);
-    setLoading(false);
-  }, []);
+    try {
+      const offset = (paginaActual - 1) * limite;
+      const data = await salesApi.getResumenCaja({
+        estado: estadoFilter || undefined,
+        fechaDesde: fechaDesde ? `${fechaDesde}T00:00:00` : undefined,
+        fechaHasta: fechaHasta ? `${fechaHasta}T23:59:59` : undefined,
+        limite,
+        offset,
+      });
+
+      setSales(data.ventas || []);
+      setMetricas(data.metricas || initialMetricas);
+      setPaginacion(data.paginacion || initialPaginacion);
+    } catch (err: any) {
+      notify(errorMessage(err, "No se pudo cargar el listado de ventas"));
+      setSales([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [paginaActual, limite, estadoFilter, fechaDesde, fechaHasta, notify]);
 
   useEffect(() => {
     void loadData();
   }, [loadData, refreshTrigger]);
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || (paginacion.totalPaginas > 0 && newPage > paginacion.totalPaginas)) return;
+    setPaginaActual(newPage);
+  };
+
+  const handleOpenReceipt = async (s: Venta) => {
+    // Si ya contiene detalles completos, abrir modal directamente
+    if (s.detalles && s.detalles.length > 0) {
+      setSelectedSaleToView(s);
+      return;
+    }
+    // Si es una fila del listado ligero, consultar los ítems al endpoint detallado
+    setLoadingTicket(true);
+    try {
+      const fullSale = await salesApi.getVentaById(s.id);
+      setSelectedSaleToView(fullSale);
+    } catch {
+      // Fallback a la venta básica
+      setSelectedSaleToView(s);
+    } finally {
+      setLoadingTicket(false);
+    }
+  };
 
   const handleConfirmCancelSale = async () => {
     if (!selectedSaleToCancel) return;
@@ -52,77 +146,242 @@ export function VentasPage({ openForm, notify, refreshTrigger }: WorkspacePagePr
   };
 
   const query = search.toLowerCase();
+  const filteredSales = sales.filter((s) =>
+    `${s.numeroComprobante || ""} ${s.clienteNombre || ""}`.toLowerCase().includes(query)
+  );
 
   return (
     <>
       <PageHeader
-        title="Ventas"
-        description="Punto de venta y facturación con deducción atómica de existencias."
+        title="Ventas y Punto de Venta"
+        description="Gestión integral de ventas con deducción atómica de existencias y arqueo de caja en tiempo real."
         actions={
           <button className="primary" onClick={() => openForm("sale")}>
             <Plus size={18} /> Registrar Venta (POS)
           </button>
         }
       />
-      <SearchToolbar value={search} onChange={setSearch} />
 
-      <div className="mini-stats">
-        <div>
-          <span>Ventas Registradas</span>
-          <strong>{sales.length}</strong>
+      {/* METRICAS DE ARQUEO DE CAJA DEL TURNO */}
+      <div className="mini-stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
+        <div style={{ borderLeft: "4px solid #16a34a" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+            <FileText size={14} color="#16a34a" /> Ventas Emitidas
+          </span>
+          <strong style={{ color: "#166534" }}>{metricas.totalVentasEmitidas}</strong>
+          <small style={{ color: "#64748b" }}>Comprobantes válidos</small>
         </div>
-        <div>
-          <span>Monto Total Facturado</span>
-          <strong>{money(sales.reduce((total, sale) => total + Number(sale.total), 0))}</strong>
+
+        <div style={{ borderLeft: "4px solid #0284c7" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+            <DollarSign size={14} color="#0284c7" /> Facturado Neto
+          </span>
+          <strong style={{ color: "#0369a1" }}>{money(metricas.montoTotalFacturado)}</strong>
+          <small style={{ color: "#64748b" }}>Sin ventas anuladas</small>
+        </div>
+
+        <div style={{ borderLeft: "4px solid #d97706" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+            <Wallet size={14} color="#d97706" /> Efectivo en Gaveta
+          </span>
+          <strong style={{ color: "#b45309" }}>{money(metricas.montoEfectivo)}</strong>
+          <small style={{ color: "#64748b" }}>Caja física real</small>
+        </div>
+
+        <div style={{ borderLeft: "4px solid #7c3aed" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+            <CreditCard size={14} color="#7c3aed" /> Pagos Digitales
+          </span>
+          <strong style={{ color: "#6d28d9" }}>{money(metricas.montoTotalDigital)}</strong>
+          <small style={{ color: "#64748b" }}>
+            POS ({money(metricas.montoTarjetas)}) + Yape/Plin ({money(metricas.montoBilleteras)})
+          </small>
+        </div>
+
+        {metricas.totalVentasAnuladas > 0 && (
+          <div style={{ borderLeft: "4px solid #dc2626" }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <RotateCcw size={14} color="#dc2626" /> Ventas Anuladas
+            </span>
+            <strong style={{ color: "#b91c1c" }}>{metricas.totalVentasAnuladas}</strong>
+            <small style={{ color: "#dc2626" }}>Reversado: {money(metricas.montoTotalAnulado)}</small>
+          </div>
+        )}
+      </div>
+
+      {/* BARRA DE FILTROS Y BÚSQUEDA */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          marginBottom: 16,
+        }}
+      >
+        <div style={{ flex: "1 1 300px" }}>
+          <SearchToolbar value={search} onChange={setSearch} />
+        </div>
+
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#475569" }}>
+            <span>Desde:</span>
+            <input
+              type="date"
+              value={fechaDesde}
+              onChange={(e) => {
+                setFechaDesde(e.target.value);
+                setPaginaActual(1);
+              }}
+              style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12 }}
+            />
+          </label>
+
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#475569" }}>
+            <span>Hasta:</span>
+            <input
+              type="date"
+              value={fechaHasta}
+              onChange={(e) => {
+                setFechaHasta(e.target.value);
+                setPaginaActual(1);
+              }}
+              style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12 }}
+            />
+          </label>
+
+          <select
+            value={estadoFilter}
+            onChange={(e) => {
+              setEstadoFilter(e.target.value);
+              setPaginaActual(1);
+            }}
+            style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12 }}
+          >
+            <option value="">Todos los Estados</option>
+            <option value="EMITIDA">Emitidas</option>
+            <option value="ANULADA">Anuladas</option>
+          </select>
+
+          <button
+            type="button"
+            className={fechaDesde === todayStr && fechaHasta === todayStr ? "primary" : "secondary"}
+            onClick={() => {
+              setFechaDesde(todayStr);
+              setFechaHasta(todayStr);
+              setPaginaActual(1);
+            }}
+            style={{ fontSize: 11, padding: "5px 10px", height: 32 }}
+            title="Filtrar ventas del día de hoy"
+          >
+            Hoy
+          </button>
+
+          {(fechaDesde || fechaHasta || estadoFilter) && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setFechaDesde("");
+                setFechaHasta("");
+                setEstadoFilter("");
+                setPaginaActual(1);
+              }}
+              style={{ fontSize: 11, padding: "5px 10px", height: 32 }}
+              title="Mostrar todas las ventas históricas sin filtro de fecha"
+            >
+              Ver todas
+            </button>
+          )}
         </div>
       </div>
 
+      {/* GRILLA POS CON CORRELATIVO CANÓNICO DE BASE DE DATOS */}
       <section className="panel">
-        <Table headers={["Comprobante", "Fecha", "Cliente", "Items", "Total (S/)", "Estado", "Acciones"]}>
-          {sales
-            .filter((s) => `${s.numeroComprobante || ""} ${s.clienteNombre || ""}`.toLowerCase().includes(query))
-            .map((s) => {
-              const itemCount =
-                s.detalles?.reduce((acc, d) => acc + (d.cantidad || 1), 0) || s.detalles?.length || 1;
-              const saleTime = new Date(s.fecha).getTime();
-              const hoursElapsed = (Date.now() - saleTime) / (1000 * 60 * 60);
-              const isWithin24h = hoursElapsed <= 24;
-              const canCancel = isWithin24h && s.estado !== "ANULADA";
+        <Table headers={["#", "Comprobante", "Fecha / Hora", "Cajero / Sucursal", "Items", "Medios de Pago", "Total (S/)", "Estado", "Acciones"]}>
+          {filteredSales.map((s) => {
+            const saleTime = new Date(s.fecha).getTime();
+            const hoursElapsed = (Date.now() - saleTime) / (1000 * 60 * 60);
+            const isWithin24h = hoursElapsed <= 24;
+            const canCancel = isWithin24h && s.estado !== "ANULADA";
 
-              return (
-                <tr key={s.id}>
-                  <td>
-                    <strong>{s.numeroComprobante}</strong>
-                    <small>{s.tipoComprobante}</small>
-                  </td>
-                  <td>{date(s.fecha)}</td>
-                  <td>
-                    <strong>{s.clienteNombre || "Público General"}</strong>
-                    {s.clienteDocumento && <small>Doc: {s.clienteDocumento}</small>}
-                  </td>
-                  <td>
-                    <span className="badge gray">{itemCount} unid.</span>
-                  </td>
-                  <td className="quantity">{money(s.total)}</td>
-                  <td>
-                    <Badge
-                      tone={
-                        s.estado === "ANULADA"
-                          ? "red"
-                          : s.estado === "COMPLETADA" || s.estado === "EMITIDA"
-                            ? "green"
-                            : "amber"
-                      }
+            return (
+              <tr key={s.id} style={{ opacity: s.estado === "ANULADA" ? 0.75 : 1 }}>
+                {/* CORRELATIVO CONTINUO GENERADO POR EL PROCEDIMIENTO ALMACENADO */}
+                <td style={{ fontWeight: 700, color: "#64748b", width: 45, textAlign: "center" }}>
+                  #{s.filaNro ?? "-"}
+                </td>
+
+                <td>
+                  <strong>{s.numeroComprobante}</strong>
+                  <small>{s.tipoComprobante}</small>
+                </td>
+
+                <td>{date(s.fecha)}</td>
+
+                <td>
+                  <strong>{s.usuario?.nombre || "Cajero Demo"}</strong>
+                  <small>{s.sucursal?.nombre || s.almacen?.nombre || "Punto de Venta"}</small>
+                </td>
+
+                <td>
+                  <span className="badge gray">{s.totalUnidades ?? 0} unid.</span>
+                </td>
+
+                <td>
+                  <span style={{ fontSize: 11, color: "#334155", fontWeight: 500 }}>
+                    {s.metodosPagoResumen || "Efectivo"}
+                  </span>
+                </td>
+
+                <td
+                  className="quantity"
+                  style={{
+                    fontWeight: 700,
+                    textDecoration: s.estado === "ANULADA" ? "line-through" : undefined,
+                    color: s.estado === "ANULADA" ? "#94a3b8" : undefined,
+                  }}
+                >
+                  {money(s.total)}
+                </td>
+
+                <td>
+                  <Badge tone={s.estado === "ANULADA" ? "red" : "green"}>
+                    {s.estado}
+                  </Badge>
+                </td>
+
+                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => handleOpenReceipt(s)}
+                      disabled={loadingTicket}
+                      style={{
+                        padding: "5px 10px",
+                        fontSize: 11,
+                        height: 30,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        fontWeight: 600,
+                      }}
+                      title="Ver e imprimir ticket de boleta / comprobante"
                     >
-                      {s.estado}
-                    </Badge>
-                  </td>
-                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                    <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                      <Eye size={13} />
+                      <span>Ver boleta</span>
+                    </button>
+
+                    {canCancel && (
                       <button
                         type="button"
                         className="secondary"
-                        onClick={() => setSelectedSaleToView(s)}
+                        onClick={() => {
+                          setSelectedSaleToCancel(s);
+                          setCancelMotivo("");
+                        }}
                         style={{
                           padding: "5px 10px",
                           fontSize: 11,
@@ -130,47 +389,120 @@ export function VentasPage({ openForm, notify, refreshTrigger }: WorkspacePagePr
                           display: "inline-flex",
                           alignItems: "center",
                           gap: 5,
+                          color: "#b91c1c",
+                          borderColor: "#fca5a5",
+                          background: "#fef2f2",
                           fontWeight: 600,
                         }}
-                        title="Ver detalle del comprobante / boleta"
+                        title={`Anular boleta (disponible hasta ${Math.max(0, Math.ceil(24 - hoursElapsed))}h restantes)`}
                       >
-                        <Eye size={13} />
-                        <span>Ver boleta</span>
+                        <RotateCcw size={13} />
+                        <span>Anular ({Math.max(0, Math.ceil(24 - hoursElapsed))}h)</span>
                       </button>
-
-                      {canCancel && (
-                        <button
-                          type="button"
-                          className="secondary"
-                          onClick={() => {
-                            setSelectedSaleToCancel(s);
-                            setCancelMotivo("");
-                          }}
-                          style={{
-                            padding: "5px 10px",
-                            fontSize: 11,
-                            height: 30,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 5,
-                            color: "#b91c1c",
-                            borderColor: "#fca5a5",
-                            background: "#fef2f2",
-                            fontWeight: 600,
-                          }}
-                          title={`Anular boleta (disponible hasta ${Math.max(0, Math.ceil(24 - hoursElapsed))}h restantes)`}
-                        >
-                          <RotateCcw size={13} />
-                          <span>Anular ({Math.max(0, Math.ceil(24 - hoursElapsed))}h)</span>
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </Table>
-        {!sales.length && !loading && <Empty text="Aún no se han emitido ventas" />}
+
+        {!sales.length && !loading && <Empty text="No se encontraron ventas para los filtros seleccionados" />}
+
+        {/* CONTROLES DE PAGINACIÓN COMPLETA */}
+        {paginacion.totalRegistros > 0 && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              padding: "14px 18px",
+              borderTop: "1px solid #e2e8f0",
+              background: "#fafbfd",
+              fontSize: 12,
+              color: "#64748b",
+            }}
+          >
+            <div>
+              Mostrando{" "}
+              <strong style={{ color: "#1e293b" }}>
+                {(paginacion.paginaActual - 1) * paginacion.limite + 1}
+              </strong>{" "}
+              a{" "}
+              <strong style={{ color: "#1e293b" }}>
+                {Math.min(paginacion.paginaActual * paginacion.limite, paginacion.totalRegistros)}
+              </strong>{" "}
+              de <strong style={{ color: "#1e293b" }}>{paginacion.totalRegistros}</strong> ventas
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <span>Filas por página:</span>
+                <select
+                  value={limite}
+                  onChange={(e) => {
+                    setLimite(Number(e.target.value));
+                    setPaginaActual(1);
+                  }}
+                  style={{
+                    padding: "4px 8px",
+                    borderRadius: 6,
+                    border: "1px solid #cbd5e1",
+                    fontSize: 12,
+                    background: "#fff",
+                  }}
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </label>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => handlePageChange(paginacion.paginaActual - 1)}
+                  disabled={paginacion.paginaActual <= 1 || loading}
+                  style={{
+                    height: 30,
+                    padding: "0 10px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    fontSize: 12,
+                  }}
+                >
+                  <ChevronLeft size={14} /> Anterior
+                </button>
+
+                <span style={{ fontWeight: 600, color: "#334155", padding: "0 6px" }}>
+                  Página {paginacion.paginaActual} de {paginacion.totalPaginas || 1}
+                </span>
+
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => handlePageChange(paginacion.paginaActual + 1)}
+                  disabled={!paginacion.tieneMas || loading}
+                  style={{
+                    height: 30,
+                    padding: "0 10px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    fontSize: 12,
+                  }}
+                >
+                  Siguiente <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* MODAL VER DETALLE / BOLETA TÉRMICA */}
