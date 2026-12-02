@@ -10,6 +10,7 @@ export const PAGE_PERMISSIONS: Record<Page, string[]> = {
   Proveedores: ['proveedor:read'],
   Ventas: ['venta:read'],
   'Pronósticos': ['ia:read'],
+  'Órdenes de compra': ['inventario:read'],
   'Clasificación ABC': ['ia:read'],
   Reabastecimiento: ['ia:read'],
   Reportes: ['reporte:read'],

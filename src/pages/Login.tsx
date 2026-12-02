@@ -313,7 +313,7 @@ export function Login() {
         </div>
 
         <small style={{ display: 'block', marginTop: 14, textAlign: 'center' }}>
-          API Backend NestJS activa en <code>localhost:3000</code>. Autenticación JWT y RBAC multi-tenant.
+          API Backend NestJS conectada. Autenticación JWT y RBAC multi-tenant.
         </small>
       </section>
     </div>
